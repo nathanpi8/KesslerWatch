@@ -26,25 +26,6 @@ A real-time 3D simulator for satellite conjunctions, collisions, and Kessler Syn
 
 ---
 
-## How It Works (Pipeline)
-
-```
-N2YO API  ──►  Data Fetcher  ──►  SQLite DB  ──►  Orbital Engine (SGP4 / RK4)
-                                                          │
-                                               Conjunction Screener (Pc)
-                                                          │
-                                               Collision Engine + Fragmentation
-                                                          │
-                                               Kessler Threshold Check ◄── RECURSION
-                                                          │
-                                    ┌──────────┬──────────┴──────────┬──────────┐
-                                 3D Globe   Conj Log           Density Stats  Cascade Alert
-```
-
-Fragments are fed back into the **data collection layer** (SQLite + objects list), not directly into the collision engine — this is the correct Kessler recursion that allows cascades to self-amplify over simulation time.
-
----
-
 ## Stack
 
 | Layer | Technology |
