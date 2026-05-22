@@ -1,0 +1,12 @@
+N2YO_API_KEY             = ""          # set at runtime by main.py
+CONJUNCTION_THRESHOLD_KM = 5.0
+PC_THRESHOLD             = 1e-4
+COLLISION_PC             = 0.25
+HBR_DEFAULT_M            = 5.0
+SIGMA_DEFAULT_KM         = 1.0
+MAX_OBJECTS              = 200
+MAX_FRAGMENTS            = 2000
+WEBSOCKET_PORT           = 8765
+HTTP_PORT                = 8080
+DB_PATH                  = "sim.db"
+CACHE_TTL_HOURS          = 2

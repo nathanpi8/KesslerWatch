@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>KesslerWatch</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #000; overflow: hidden; font-family: 'Courier New', monospace; color: #b0c8e8; user-select: none; }
+#canvas { display: block; }
+
+/* panels */
+.panel {
+  position: absolute;
+  background: rgba(2, 6, 18, 0.92);
+  border: 1px solid rgba(50, 100, 220, 0.2);
+  border-radius: 8px;
+}
+
+/* sidebar */
+#sidebar { top: 16px; left: 16px; width: 232px; padding: 14px; font-size: 11px; }
+#sidebar h1 { font-size: 11px; font-weight: bold; letter-spacing: 2.5px; color: #4488ff; margin-bottom: 10px; text-transform: uppercase; }
+
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.sbox { background: rgba(20,40,90,0.25); border: 1px solid rgba(50,100,220,0.1); border-radius: 5px; padding: 7px 9px; }
+.sbox.full { grid-column: span 2; }
+.sbox .lbl { font-size: 9px; color: #334466; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 2px; }
+.sbox .val { font-size: 15px; color: #d8ecff; font-weight: bold; }
+
+.hr { border-top: 1px solid rgba(50,100,220,0.1); margin: 9px 0; }
+
+.btn-row { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 7px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(30,60,160,0.14); border: 1px solid rgba(60,110,255,0.22);
+  color: #5580ee; border-radius: 5px; padding: 5px 10px; cursor: pointer;
+  font-family: inherit; font-size: 10px; letter-spacing: 0.3px;
+  transition: background 0.12s, color 0.12s; white-space: nowrap;
+}
+.btn:hover { background: rgba(60,110,255,0.22); color: #88aaff; }
+.btn.active { background: rgba(0,170,70,0.15); border-color: rgba(0,200,90,0.3); color: #00cc66; }
+.btn.danger { background: rgba(200,40,40,0.15); border-color: rgba(220,60,60,0.3); color: #ff5555; }
+.btn.accent { background: rgba(60,110,255,0.18); border-color: rgba(80,130,255,0.35); color: #88aaff; }
+
+.tog-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+.tog-lbl { font-size: 10px; color: #445566; }
+.tog {
+  width: 30px; height: 15px; background: #0a1020; border-radius: 8px;
+  cursor: pointer; position: relative; border: 1px solid rgba(50,100,220,0.2);
+  transition: background 0.15s; flex-shrink: 0;
+}
+.tog.on { background: rgba(0,140,60,0.3); border-color: rgba(0,200,90,0.4); }
+.tog::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 9px; height: 9px; border-radius: 50%; background: #334466;
+  transition: left 0.15s, background 0.15s;
+}
+.tog.on::after { left: 17px; background: #00cc66; }
+
+.sec { font-size: 9px; color: #334466; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+#events { max-height: 100px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #1a2a44 #000; }
+.ev { font-size: 10px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.03); }
+.ec { color: #cc8800; } .ef { color: #ff4433; } .ek { color: #ff2222; font-weight: bold; }
+.ei { color: #334455; } .eo { color: #00aa55; }
+
+/* kessler banner */
+#kbanner {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 50;
+  background: linear-gradient(90deg,#600,#900,#600);
+  color: #ffaaaa; text-align: center; font-size: 11px; letter-spacing: 2px;
+  padding: 7px; display: none; border-bottom: 1px solid rgba(255,60,60,0.4);
+  text-transform: uppercase;
+}
+#kbanner.show { display: block; animation: kb 2s infinite; }
+@keyframes kb { 0%,100%{opacity:1} 50%{opacity:.7} }
+
+/* selected satellite panel */
+#sat-panel { top: 16px; right: 16px; width: 215px; padding: 14px; display: none; }
+#sat-panel.show { display: block; }
+#sat-name { font-size: 12px; font-weight: bold; color: #e0eeff; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge { display: inline-block; font-size: 9px; padding: 2px 7px; border-radius: 3px; text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 8px; }
+.ba { background: rgba(60,110,255,0.15); color: #6688ff; border: 1px solid rgba(60,110,255,0.25); }
+.bd { background: rgba(255,100,0,0.15); color: #ff7722; border: 1px solid rgba(255,100,0,0.25); }
+.bfr { background: rgba(255,30,30,0.15); color: #ff4444; border: 1px solid rgba(255,30,30,0.25); }
+.bc { background: rgba(0,200,100,0.12); color: #00cc66; border: 1px solid rgba(0,200,100,0.25); }
+.irow { display: flex; justify-content: space-between; padding: 3px 0; font-size: 10px; }
+.il { color: #334466; } .iv { color: #c0d8f0; font-weight: bold; }
+
+/* add modal */
+#backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.65); display: none; z-index: 40; }
+#backdrop.show { display: block; }
+#add-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 360px; padding: 20px 22px; display: none; z-index: 45; }
+#add-modal.show { display: block; }
+.mtitle { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #4488ff; margin-bottom: 16px; }
+.fld { margin-bottom: 11px; }
+.fld label { display: block; font-size: 9px; color: #446688; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 4px; }
+.fld input {
+  width: 100%; background: rgba(8,16,40,0.9); border: 1px solid rgba(50,100,220,0.2);
+  border-radius: 4px; color: #c0d8f0; font-family: inherit; font-size: 11px;
+  padding: 7px 9px; outline: none; transition: border-color 0.12s;
+}
+.fld input:focus { border-color: rgba(60,110,255,0.5); }
+.frow { display: flex; gap: 10px; }
+.frow .fld { flex: 1; }
+.mfooter { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+/* legend */
+#legend { position: absolute; bottom: 16px; right: 16px; padding: 10px 13px; font-size: 10px; color: #334455; line-height: 2; }
+.leg { display: flex; align-items: center; gap: 7px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+/* add button */
+#addwrap { position: absolute; bottom: 16px; left: 16px; }
+
+/* tooltip */
+#tip { position: absolute; background: rgba(2,8,24,.95); border: 1px solid rgba(60,110,255,.3); border-radius: 4px; padding: 5px 10px; font-size: 10px; pointer-events: none; display: none; z-index: 30; color: #c0d8f0; white-space: nowrap; }
+
+/* loading */
+#loading { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; transition: opacity .6s; }
+#loading.fade { opacity: 0; pointer-events: none; }
+.spinner { width: 36px; height: 36px; border: 2px solid rgba(60,110,255,.15); border-top-color: #4488ff; border-radius: 50%; animation: spin .9s linear infinite; margin-bottom: 16px; }
+@keyframes spin { to{transform:rotate(360deg)} }
+#load-title { font-size: 15px; letter-spacing: 4px; color: #4488ff; margin-bottom: 10px; }
+#load-msg { font-size: 11px; color: #334455; letter-spacing: 1px; }
+
+/* debug bar */
+#dbg { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,.7); color: #334455; font-size: 10px; padding: 3px 8px; z-index: 60; font-family: monospace; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="load-title">KESSLERWATCH</div>
+  <div id="load-msg">Connecting to simulator...</div>
+</div>
+
+<div id="kbanner">⚠ KESSLER CASCADE — RUNAWAY DEBRIS CHAIN REACTION ACTIVE</div>
+
+<div id="sidebar" class="panel">
+  <h1>KesslerWatch</h1>
+  <div class="stat-grid">
+    <div class="sbox full"><div class="lbl">Sim Time</div><div class="val" id="ui-time">—</div></div>
+    <div class="sbox"><div class="lbl">Objects</div><div class="val" id="ui-total">—</div></div>
+    <div class="sbox"><div class="lbl">Debris</div><div class="val" id="ui-debris">—</div></div>
+    <div class="sbox"><div class="lbl">Fragments</div><div class="val" id="ui-frags">—</div></div>
+    <div class="sbox"><div class="lbl">Collisions</div><div class="val" id="ui-colls">0</div></div>
+  </div>
+  <div class="hr"></div>
+  <div class="btn-row">
+    <button class="btn" id="btn-pause">⏸ Pause</button>
+    <button class="btn" id="btn-speed">1× Speed</button>
+    <button class="btn" id="btn-cam">⊙ Cam</button>
+  </div>
+  <div class="tog-row"><span class="tog-lbl">Collision Engine</span><span class="tog on" id="tog-col" onclick="this.classList.toggle('on')"></span></div>
+  <div class="tog-row"><span class="tog-lbl">Kessler Cascade</span><span class="tog on" id="tog-kes" onclick="this.classList.toggle('on')"></span></div>
+  <div class="tog-row"><span class="tog-lbl">Show All Orbits</span><span class="tog" id="tog-orb" onclick="toggleAllOrbits(this)"></span></div>
+  <div class="hr"></div>
+  <div class="sec">Events</div>
+  <div id="events"></div>
+</div>
+
+<div id="addwrap">
+  <button class="btn accent" onclick="openModal()">＋ Add Satellite</button>
+</div>
+
+<div id="sat-panel" class="panel">
+  <div class="sec">Selected Object</div>
+  <div id="sat-name">—</div>
+  <span class="badge ba" id="sat-badge">Active</span>
+  <div class="hr"></div>
+  <div class="irow"><span class="il">NORAD ID</span><span class="iv" id="sat-id">—</span></div>
+  <div class="irow"><span class="il">Altitude</span><span class="iv" id="sat-alt">—</span></div>
+  <div class="irow"><span class="il">Speed</span><span class="iv" id="sat-spd">—</span></div>
+  <div class="hr"></div>
+  <div class="btn-row">
+    <button class="btn active" id="btn-orbit" onclick="toggleOrbit()">Hide Orbit</button>
+    <button class="btn danger" id="btn-delete" onclick="deleteSat()">🗑 Delete</button>
+    <button class="btn" onclick="deselect()">✕</button>
+  </div>
+</div>
+
+<div id="legend" class="panel">
+  <div class="leg"><span class="dot" style="background:#00ddff"></span>Active Satellite</div>
+  <div class="leg"><span class="dot" style="background:#f60"></span>Debris</div>
+  <div class="leg"><span class="dot" style="background:#f20"></span>Fragment</div>
+  <div class="leg"><span class="dot" style="background:#f05"></span>Collision Site</div>
+  <div class="leg"><span class="dot" style="background:#0fa"></span>Selected / Orbit</div>
+</div>
+
+<div id="backdrop" onclick="closeModal()"></div>
+<div id="add-modal" class="panel">
+  <div class="mtitle">Add Custom Satellite</div>
+  <div class="fld"><label>Name</label><input id="f-name" type="text" placeholder="MY-SAT-1"/></div>
+  <div class="frow">
+    <div class="fld"><label>Altitude (km)</label><input id="f-alt" type="number" value="550" min="200" max="35786"/></div>
+    <div class="fld"><label>Inclination (°)</label><input id="f-inc" type="number" value="51.6" min="0" max="180"/></div>
+  </div>
+  <div class="frow">
+    <div class="fld"><label>RAAN (°)</label><input id="f-raan" type="number" value="0" min="0" max="360"/></div>
+    <div class="fld"><label>Mass (kg)</label><input id="f-mass" type="number" value="100" min="1"/></div>
+  </div>
+  <div class="tog-row" style="padding:6px 0">
+    <span style="font-size:10px;color:#556677">Mark as Debris</span>
+    <span class="tog" id="f-debris" onclick="this.classList.toggle('on')"></span>
+  </div>
+  <div class="mfooter">
+    <button class="btn" onclick="closeModal()">Cancel</button>
+    <button class="btn accent" onclick="submitSat()">Launch →</button>
+  </div>
+</div>
+
+<div id="tip"></div>
+<div id="dbg">WS: disconnected | msgs: 0 | objects: 0</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── Renderer ──────────────────────────────────────────────────────────────────
+const cvs = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x000000);
+renderer.setSize(window.innerWidth, window.innerHeight);
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ── Scene / Camera ────────────────────────────────────────────────────────────
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.01, 2000);
+const pivot  = new THREE.Object3D();
+scene.add(pivot);
+pivot.add(camera);
+camera.position.set(0, 0, 22);
+camera.lookAt(0, 0, 0);
+
+// ── Orbit controls ────────────────────────────────────────────────────────────
+let drag = false, dragged = false, lx = 0, ly = 0, mx0 = 0, my0 = 0;
+let rotX = 0, rotY = 0, dist = 22;
+cvs.addEventListener('mousedown', e => { drag = true; dragged = false; lx = mx0 = e.clientX; ly = my0 = e.clientY; });
+document.addEventListener('mouseup', () => drag = false);
+document.addEventListener('mousemove', e => {
+  if (!drag) return;
+  if (Math.abs(e.clientX - mx0) > 3 || Math.abs(e.clientY - my0) > 3) dragged = true;
+  rotY += (e.clientX - lx) * 0.005; rotX += (e.clientY - ly) * 0.005;
+  rotX = Math.max(-Math.PI/2, Math.min(Math.PI/2, rotX));
+  pivot.rotation.set(rotX, rotY, 0); lx = e.clientX; ly = e.clientY;
+});
+cvs.addEventListener('wheel', e => { dist = Math.max(8, Math.min(80, dist + e.deltaY * 0.02)); camera.position.setLength(dist); }, { passive: true });
+document.getElementById('btn-cam').onclick = () => { rotX = rotY = 0; dist = 22; pivot.rotation.set(0,0,0); camera.position.set(0,0,22); };
+
+// ── Lights ────────────────────────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x0a0f1a));
+const sun = new THREE.DirectionalLight(0xfff8e8, 1.5); sun.position.set(12,6,8); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0x000a20, 0x000000, 0.5));
+
+// ── Stars ─────────────────────────────────────────────────────────────────────
+(function(){
+  const n = 14000, pos = new Float32Array(n*3);
+  for (let i=0;i<n;i++){
+    const th=Math.random()*2*Math.PI, ph=Math.acos(Math.random()*2-1), r=700+Math.random()*300;
+    pos[i*3]=r*Math.sin(ph)*Math.cos(th); pos[i*3+1]=r*Math.sin(ph)*Math.sin(th); pos[i*3+2]=r*Math.cos(ph);
+  }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:0.5,sizeAttenuation:true})));
+})();
+
+// ── Earth ─────────────────────────────────────────────────────────────────────
+const loader = new THREE.TextureLoader();
+const ER = 6.378;
+const earth = new THREE.Mesh(new THREE.SphereGeometry(ER,64,64), new THREE.MeshPhongMaterial({
+  map:loader.load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_atmos_2048.jpg'),
+  bumpMap:loader.load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_normal_2048.jpg'),
+  specularMap:loader.load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_specular_2048.jpg'),
+  bumpScale:0.05, specular:new THREE.Color(0x112233)
+}));
+scene.add(earth);
+const atm = new THREE.Mesh(new THREE.SphereGeometry(ER*1.022,64,64), new THREE.MeshPhongMaterial({color:0x1144ff,transparent:true,opacity:0.05,side:THREE.FrontSide}));
+scene.add(atm);
+
+// ── Satellite point clouds — pre-allocated buffers ───────────────────────────
+const SCALE   = 1/1000;
+const MAX_SAT = 6000;
+const COLORS  = [0x00ddff, 0xff6600, 0xff2200];  // active=cyan, debris=orange, fragment=red
+const SIZES   = [2.8, 3.2, 3.6];
+const satBuf  = COLORS.map(() => new Float32Array(MAX_SAT * 3));
+const satGeo  = satBuf.map((buf, i) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(buf, 3));
+  g.setDrawRange(0, 0);
+  return g;
+});
+const satPts  = satGeo.map((g, i) => {
+  const p = new THREE.Points(g, new THREE.PointsMaterial({color:COLORS[i],size:SIZES[i],sizeAttenuation:false}));
+  p.frustumCulled = false;
+  scene.add(p);
+  return p;
+});
+
+// ── Selected highlight ────────────────────────────────────────────────────────
+const selBuf = new Float32Array(3);
+const selGeo = new THREE.BufferGeometry();
+selGeo.setAttribute('position', new THREE.BufferAttribute(selBuf, 3));
+selGeo.setDrawRange(0, 0);
+const selMat = new THREE.PointsMaterial({color:0x00ffaa,size:9,sizeAttenuation:false});
+const selPt  = new THREE.Points(selGeo, selMat);
+selPt.frustumCulled = false;
+scene.add(selPt);
+
+// ── Collision markers ─────────────────────────────────────────────────────────
+const MAX_CM  = 500;
+const collBuf = new Float32Array(MAX_CM * 3);
+const collGeo = new THREE.BufferGeometry();
+collGeo.setAttribute('position', new THREE.BufferAttribute(collBuf, 3));
+collGeo.setDrawRange(0, 0);
+const collPts = new THREE.Points(collGeo, new THREE.PointsMaterial({color:0xff0055,size:5,sizeAttenuation:false}));
+collPts.frustumCulled = false;
+scene.add(collPts);
+let nColl = 0;
+function addCollMark(x,y,z){ if(nColl>=MAX_CM)return; collBuf[nColl*3]=x;collBuf[nColl*3+1]=y;collBuf[nColl*3+2]=z; nColl++; collGeo.setDrawRange(0,nColl); collGeo.attributes.position.needsUpdate=true; }
+
+// ── Conjunction lines ─────────────────────────────────────────────────────────
+const conjQ = [];
+function flashConj(id1,id2){
+  const p1=kmPos[id1],p2=kmPos[id2]; if(!p1||!p2)return;
+  const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1[0]*SCALE,p1[1]*SCALE,p1[2]*SCALE),new THREE.Vector3(p2[0]*SCALE,p2[1]*SCALE,p2[2]*SCALE)]);
+  const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:0xffcc00,transparent:true,opacity:1}));
+  scene.add(l); conjQ.push({l,t:Date.now()});
+}
+
+// ── Burst particles ───────────────────────────────────────────────────────────
+const burstQ = [];
+function burst(x,y,z){
+  const n=40,pts=new Float32Array(n*3),vel=[];
+  for(let i=0;i<n;i++){pts[i*3]=x;pts[i*3+1]=y;pts[i*3+2]=z;vel.push([(Math.random()-.5)*.22,(Math.random()-.5)*.22,(Math.random()-.5)*.22]);}
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pts,3));
+  const obj=new THREE.Points(g,new THREE.PointsMaterial({color:0xff4400,size:4,sizeAttenuation:false,transparent:true,opacity:1}));
+  obj.frustumCulled=false; scene.add(obj); burstQ.push({obj,vel,t:Date.now()});
+}
+
+// ── Orbit paths ───────────────────────────────────────────────────────────────
+let orbitLine = null;
+const allOrbits = [];
+function makeOrbitLine(nid, color){
+  const p=kmPos[nid],v=kmVel[nid]; if(!p||!v)return null;
+  const P=new THREE.Vector3(...p), V=new THREE.Vector3(...v);
+  if(P.lengthSq()<1||V.lengthSq()<1e-6)return null;
+  const h=new THREE.Vector3().crossVectors(P,V).normalize();
+  const e1=P.clone().normalize(), e2=new THREE.Vector3().crossVectors(h,e1).normalize();
+  const r=P.length()*SCALE, pts=[];
+  for(let i=0;i<=256;i++){const a=i/256*Math.PI*2;pts.push(e1.clone().multiplyScalar(r*Math.cos(a)).add(e2.clone().multiplyScalar(r*Math.sin(a))));}
+  const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:color||0x00ffaa,transparent:true,opacity:0.55}));
+  l.frustumCulled=false; scene.add(l); return l;
+}
+function clearOrbit(){ if(orbitLine){scene.remove(orbitLine);orbitLine=null;} }
+function toggleOrbit(){
+  const btn=document.getElementById('btn-orbit');
+  if(orbitLine){clearOrbit();btn.textContent='Show Orbit';btn.className='btn';}
+  else{orbitLine=makeOrbitLine(selId,0x00ffaa);btn.textContent='Hide Orbit';btn.className='btn active';}
+}
+function toggleAllOrbits(tog){
+  tog.classList.toggle('on');
+  allOrbits.forEach(l=>scene.remove(l)); allOrbits.length=0;
+  if(tog.classList.contains('on')){
+    for(const nid of Object.keys(kmPos)){const l=makeOrbitLine(parseInt(nid),0x223388);if(l)allOrbits.push(l);}
+  }
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+const kmPos   = {};
+const kmVel   = {};
+const nameMap = {};
+let selId     = null;
+let collTotal = 0;
+
+// ── Update satellites ─────────────────────────────────────────────────────────
+function updateSats(objects){
+  const cnt=[0,0,0];
+  for(const obj of objects){
+    const nid=obj[0], x=obj[1], y=obj[2], z=obj[3], vx=obj[4], vy=obj[5], vz=obj[6], t=obj[7]|0;
+    kmPos[nid]=[x,y,z]; kmVel[nid]=[vx,vy,vz];
+    const type=Math.max(0,Math.min(2,t));
+    if(cnt[type]<MAX_SAT){
+      const i=cnt[type]*3;
+      satBuf[type][i]=x*SCALE; satBuf[type][i+1]=y*SCALE; satBuf[type][i+2]=z*SCALE;
+      cnt[type]++;
+    }
+  }
+  for(let i=0;i<3;i++){satGeo[i].setDrawRange(0,cnt[i]);satGeo[i].attributes.position.needsUpdate=true;}
+  // keep selected highlight synced
+  if(selId && kmPos[selId]){
+    const p=kmPos[selId];
+    selBuf[0]=p[0]*SCALE; selBuf[1]=p[1]*SCALE; selBuf[2]=p[2]*SCALE;
+    selGeo.attributes.position.needsUpdate=true; selGeo.setDrawRange(0,1);
+  }
+}
+
+// ── Select / deselect ─────────────────────────────────────────────────────────
+function selectSat(nid){
+  selId=nid;
+  clearOrbit(); orbitLine=makeOrbitLine(nid,0x00ffaa);
+  const p=kmPos[nid]; if(p){selBuf[0]=p[0]*SCALE;selBuf[1]=p[1]*SCALE;selBuf[2]=p[2]*SCALE;selGeo.attributes.position.needsUpdate=true;selGeo.setDrawRange(0,1);}
+  const panel=document.getElementById('sat-panel'); panel.classList.add('show');
+  const name=nameMap[nid]||`SAT-${nid}`;
+  document.getElementById('sat-name').textContent=name;
+  document.getElementById('sat-id').textContent=nid;
+  refreshSatPanel();
+  const b=document.getElementById('sat-badge'), nu=name.toUpperCase();
+  if(nu.includes('FRAG')){b.textContent='Fragment';b.className='badge bfr';}
+  else if(nu.includes('DEB')||nu.includes('R/B')){b.textContent='Debris';b.className='badge bd';}
+  else if(nu.includes('CUSTOM')){b.textContent='Custom';b.className='badge bc';}
+  else{b.textContent='Active';b.className='badge ba';}
+  document.getElementById('btn-orbit').textContent=orbitLine?'Hide Orbit':'Show Orbit';
+  document.getElementById('btn-orbit').className=orbitLine?'btn active':'btn';
+}
+function deselect(){
+  selId=null; clearOrbit(); selGeo.setDrawRange(0,0);
+  document.getElementById('sat-panel').classList.remove('show');
+}
+function refreshSatPanel(){
+  if(!selId)return;
+  const p=kmPos[selId];
+  if(p){const alt=Math.sqrt(p[0]**2+p[1]**2+p[2]**2)-6378.137;document.getElementById('sat-alt').textContent=`${alt.toFixed(0)} km`;}
+  const v=kmVel[selId];
+  if(v){document.getElementById('sat-spd').textContent=`${Math.sqrt(v[0]**2+v[1]**2+v[2]**2).toFixed(2)} km/s`;}
+}
+function deleteSat(){
+  if(!selId)return;
+  if(ws&&ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'delete_satellite',id:selId}));
+  addEvent('ei',`🗑 Deleted SAT-${selId}`);
+  delete kmPos[selId]; delete kmVel[selId]; delete nameMap[selId];
+  deselect();
+}
+
+// ── Click to select ───────────────────────────────────────────────────────────
+cvs.addEventListener('click', e=>{
+  if(dragged)return;
+  scene.updateMatrixWorld(true);
+  const rect=cvs.getBoundingClientRect();
+  const mx=((e.clientX-rect.left)/rect.width)*2-1;
+  const my=((e.clientY-rect.top)/rect.height)*-2+1;
+  const tmp=new THREE.Vector3();
+  let best=0.025, bestId=null;
+  for(const nidStr of Object.keys(kmPos)){
+    const p=kmPos[parseInt(nidStr)];
+    tmp.set(p[0]*SCALE,p[1]*SCALE,p[2]*SCALE).project(camera);
+    if(tmp.z>1)continue;
+    const d=Math.hypot(tmp.x-mx,tmp.y-my);
+    if(d<best){best=d;bestId=parseInt(nidStr);}
+  }
+  if(bestId!==null)selectSat(bestId); else deselect();
+});
+
+// ── Hover tooltip ─────────────────────────────────────────────────────────────
+const tip=document.getElementById('tip');
+cvs.addEventListener('mousemove', e=>{
+  if(drag){tip.style.display='none';return;}
+  scene.updateMatrixWorld(true);
+  const rect=cvs.getBoundingClientRect();
+  const mx=((e.clientX-rect.left)/rect.width)*2-1;
+  const my=((e.clientY-rect.top)/rect.height)*-2+1;
+  const tmp=new THREE.Vector3();
+  let best=0.018, bestId=null;
+  for(const nidStr of Object.keys(kmPos)){
+    const p=kmPos[parseInt(nidStr)];
+    tmp.set(p[0]*SCALE,p[1]*SCALE,p[2]*SCALE).project(camera);
+    if(tmp.z>1)continue;
+    const d=Math.hypot(tmp.x-mx,tmp.y-my);
+    if(d<best){best=d;bestId=parseInt(nidStr);}
+  }
+  if(bestId){
+    const name=nameMap[bestId]||`NORAD-${bestId}`;
+    const pos=kmPos[bestId]; const alt=pos?`${(Math.sqrt(pos[0]**2+pos[1]**2+pos[2]**2)-6378.137).toFixed(0)} km`:'';
+    tip.innerHTML=`<b>${name}</b>${alt?` &nbsp;·&nbsp; ${alt}`:''}`;
+    tip.style.cssText=`display:block;left:${e.clientX+14}px;top:${e.clientY-8}px`;
+  } else { tip.style.display='none'; }
+});
+cvs.addEventListener('mouseleave',()=>tip.style.display='none');
+
+// ── Event log ─────────────────────────────────────────────────────────────────
+const evEl=document.getElementById('events'), evLog=[];
+function addEvent(cls,txt){
+  evLog.unshift({cls,txt}); if(evLog.length>12)evLog.pop();
+  evEl.innerHTML=evLog.map(e=>`<div class="ev ${e.cls}">${e.txt}</div>`).join('');
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+let paused=false;
+document.getElementById('btn-pause').onclick=function(){paused=!paused;this.textContent=paused?'▶ Resume':'⏸ Pause';this.classList.toggle('danger',paused);};
+const speeds=[1,5,10,50]; let si=0;
+document.getElementById('btn-speed').onclick=function(){si=(si+1)%speeds.length;this.textContent=speeds[si]+'× Speed';this.classList.toggle('active',si>0);};
+function fmtT(s){const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;return`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;}
+
+// ── Modal ─────────────────────────────────────────────────────────────────────
+function openModal(){document.getElementById('add-modal').classList.add('show');document.getElementById('backdrop').classList.add('show');}
+function closeModal(){document.getElementById('add-modal').classList.remove('show');document.getElementById('backdrop').classList.remove('show');}
+function submitSat(){
+  const name=document.getElementById('f-name').value.trim()||'MY-SAT';
+  const alt=parseFloat(document.getElementById('f-alt').value)||550;
+  const inc=parseFloat(document.getElementById('f-inc').value)||0;
+  const raan=parseFloat(document.getElementById('f-raan').value)||0;
+  const mass=parseFloat(document.getElementById('f-mass').value)||100;
+  const isD=document.getElementById('f-debris').classList.contains('on')?1:0;
+  if(ws&&ws.readyState===WebSocket.OPEN){ws.send(JSON.stringify({type:'add_satellite',data:{name,alt_km:alt,inc_deg:inc,raan_deg:raan,mass_kg:mass,is_debris:isD}}));addEvent('eo',`↑ Launched ${name} at ${alt} km`);}
+  closeModal();
+}
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+let ws, firstData=false, msgCount=0;
+const dbg=document.getElementById('dbg');
+
+function connect(){
+  document.getElementById('load-msg').textContent='Connecting to ws://localhost:8765...';
+  ws=new WebSocket('ws://localhost:8765');
+
+  ws.onopen=()=>{
+    dbg.textContent='WS: connected | msgs: 0 | objects: 0';
+    addEvent('eo','● Connected');
+    document.getElementById('load-msg').textContent='Waiting for satellite data...';
+  };
+  ws.onclose=()=>{
+    dbg.textContent='WS: disconnected — retrying...';
+    addEvent('ei','● Disconnected');
+    setTimeout(connect,2000);
+  };
+  ws.onerror=()=>ws.close();
+
+  ws.onmessage=ev=>{
+    if(paused)return;
+    let d;
+    try{ d=JSON.parse(ev.data); } catch(e){ console.error('JSON parse error',e); return; }
+
+    msgCount++;
+    dbg.textContent=`WS: ok | msgs: ${msgCount} | objects: ${d.objects?d.objects.length:0} | t=${d.t}s`;
+
+    if(!firstData){
+      firstData=true;
+      const lo=document.getElementById('loading');
+      lo.classList.add('fade');
+      setTimeout(()=>lo.style.display='none',650);
+    }
+
+    if(d.names)Object.entries(d.names).forEach(([k,v])=>nameMap[parseInt(k)]=v);
+    if(d.objects&&d.objects.length>0)updateSats(d.objects);
+
+    document.getElementById('ui-time').textContent=fmtT(d.t);
+    document.getElementById('ui-total').textContent=d.stats.total;
+    document.getElementById('ui-debris').textContent=d.stats.debris;
+    document.getElementById('ui-frags').textContent=d.stats.fragments;
+
+    if(d.kessler){document.getElementById('kbanner').classList.add('show');addEvent('ek','⚠ KESSLER CASCADE!');}
+
+    (d.conjunctions||[]).forEach(([i1,i2,pc])=>{flashConj(i1,i2);if(pc>5e-4)addEvent('ec',`Conj Pc=${pc.toExponential(2)}`);});
+    (d.collisions||[]).forEach(([i1,i2,f,cx,cy,cz])=>{
+      collTotal++;document.getElementById('ui-colls').textContent=collTotal;
+      burst(cx*SCALE,cy*SCALE,cz*SCALE);addCollMark(cx*SCALE,cy*SCALE,cz*SCALE);
+      addEvent('ef',`💥 Collision → ${f} fragments`);
+    });
+
+    refreshSatPanel();
+  };
+}
+connect();
+
+// ── Render loop ───────────────────────────────────────────────────────────────
+function animate(){
+  requestAnimationFrame(animate);
+  earth.rotation.y+=0.00007;
+  const now=Date.now();
+  // fade conj lines
+  for(let i=conjQ.length-1;i>=0;i--){const age=(now-conjQ[i].t)/2000;if(age>1){scene.remove(conjQ[i].l);conjQ.splice(i,1);}else conjQ[i].l.material.opacity=1-age;}
+  // burst
+  for(let i=burstQ.length-1;i>=0;i--){
+    const b=burstQ[i],age=(now-b.t)/1200;
+    if(age>1){scene.remove(b.obj);burstQ.splice(i,1);continue;}
+    const pa=b.obj.geometry.attributes.position.array;
+    b.vel.forEach((v,j)=>{pa[j*3]+=v[0];pa[j*3+1]+=v[1];pa[j*3+2]+=v[2];});
+    b.obj.geometry.attributes.position.needsUpdate=true;
+    b.obj.material.opacity=1-age;
+  }
+  // pulse selected
+  if(selId){selMat.size=6+Math.sin(now*.006)*3;selMat.needsUpdate=true;}
+  renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
